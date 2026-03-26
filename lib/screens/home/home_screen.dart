@@ -8,7 +8,6 @@ import '../monsters/monster_list_screen.dart';
 import '../players/player_list_screen.dart';
 import '../catch/catch_monsters_screen.dart';
 import '../leaderboard/leaderboard_screen.dart';
-import '../ec2/ec2_management_screen.dart';
 import '../map/monster_map_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -28,7 +27,6 @@ class _HomeScreenState extends State<HomeScreen> {
     CatchMonstersScreen(),
     LeaderboardScreen(),
     MonsterMapScreen(),
-    EC2ManagementScreen(),
   ];
 
   @override
@@ -184,11 +182,6 @@ class _HomeScreenState extends State<HomeScreen> {
             activeIcon: Icon(Icons.map),
             label: 'Map',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.cloud_outlined),
-            activeIcon: Icon(Icons.cloud),
-            label: 'EC2',
-          ),
         ],
       ),
     );
@@ -227,7 +220,8 @@ class _DashboardPage extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.catching_pokemon, size: 48, color: AppTheme.accent),
+                const Icon(Icons.catching_pokemon,
+                    size: 48, color: AppTheme.accent),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -316,10 +310,13 @@ class _DashboardPage extends StatelessWidget {
                     ),
                   ),
                   const Divider(color: AppTheme.primary),
-                  _InfoRow(Icons.storage, 'Database', 'us-east-1 (N. Virginia)'),
+                  _InfoRow(
+                      Icons.storage, 'Database', 'us-east-1 (N. Virginia)'),
                   _InfoRow(Icons.web, 'Web Server', 'eu-west-3 (Paris)'),
                   _InfoRow(Icons.vpn_lock, 'VPN', 'Tailscale (required)'),
-                  _InfoRow(Icons.link, 'Peering', 'VPC us-east-1 ↔ eu-west-3'),
+                  _InfoRow(
+                      Icons.link, 'Peering', 'VPC us-east-1 ↔ eu-west-3'),
+                  _InfoRow(Icons.bolt, 'EC2 Control', 'AWS Lambda'),
                 ],
               ),
             ),
@@ -392,7 +389,8 @@ class _InfoRow extends StatelessWidget {
           const SizedBox(width: 10),
           Text(
             '$label: ',
-            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+            style:
+            const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
           ),
           Expanded(
             child: Text(

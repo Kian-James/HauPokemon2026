@@ -22,41 +22,69 @@ class ApiService {
   }
 
   Future<T> _get<T>(String path, T Function(dynamic) parser) async {
-    final res = await http
-        .get(Uri.parse('$_base$path'), headers: await _headers)
-        .timeout(const Duration(seconds: 15));
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return parser(jsonDecode(res.body));
+    try {
+      final res = await http
+          .get(Uri.parse('$_base$path'), headers: await _headers)
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        return parser(jsonDecode(res.body));
+      }
+      throw ApiException(res.statusCode, _errorMessage(res.body));
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(0, 'Connection failed: $e');
     }
-    throw ApiException(res.statusCode, _errorMessage(res.body));
   }
 
-  Future<T> _post<T>(String path, Map<String, dynamic> body, T Function(dynamic) parser) async {
-    final res = await http
-        .post(Uri.parse('$_base$path'), headers: await _headers, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 15));
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return parser(jsonDecode(res.body));
+  Future<T> _post<T>(String path, Map<String, dynamic> body,
+      T Function(dynamic) parser) async {
+    try {
+      final res = await http
+          .post(Uri.parse('$_base$path'),
+          headers: await _headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        return parser(jsonDecode(res.body));
+      }
+      throw ApiException(res.statusCode, _errorMessage(res.body));
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(0, 'Connection failed: $e');
     }
-    throw ApiException(res.statusCode, _errorMessage(res.body));
   }
 
-  Future<T> _put<T>(String path, Map<String, dynamic> body, T Function(dynamic) parser) async {
-    final res = await http
-        .put(Uri.parse('$_base$path'), headers: await _headers, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 15));
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return parser(jsonDecode(res.body));
+  Future<T> _put<T>(String path, Map<String, dynamic> body,
+      T Function(dynamic) parser) async {
+    try {
+      final res = await http
+          .put(Uri.parse('$_base$path'),
+          headers: await _headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        return parser(jsonDecode(res.body));
+      }
+      throw ApiException(res.statusCode, _errorMessage(res.body));
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(0, 'Connection failed: $e');
     }
-    throw ApiException(res.statusCode, _errorMessage(res.body));
   }
 
   Future<void> _delete(String path) async {
-    final res = await http
-        .delete(Uri.parse('$_base$path'), headers: await _headers)
-        .timeout(const Duration(seconds: 15));
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException(res.statusCode, _errorMessage(res.body));
+    try {
+      final res = await http
+          .delete(Uri.parse('$_base$path'), headers: await _headers)
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw ApiException(res.statusCode, _errorMessage(res.body));
+      }
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(0, 'Connection failed: $e');
     }
   }
 
@@ -74,13 +102,20 @@ class ApiService {
       _post('/auth/login', {'username': username, 'password': password},
               (d) => AuthUser.fromJson(d['data'] ?? d));
 
-  Future<AuthUser> register(String playerName, String username, String password) =>
-      _post('/auth/register', {'player_name': playerName, 'username': username, 'password': password},
+  Future<AuthUser> register(
+      String playerName, String username, String password) =>
+      _post(
+          '/auth/register',
+          {
+            'player_name': playerName,
+            'username': username,
+            'password': password
+          },
               (d) => AuthUser.fromJson(d['data'] ?? d));
 
   // ── PLAYERS ─────────────────────────────────────────────────────────────────
-  Future<List<Player>> getPlayers() =>
-      _get('/players', (d) => (d['data'] as List).map((e) => Player.fromJson(e)).toList());
+  Future<List<Player>> getPlayers() => _get('/players',
+          (d) => (d['data'] as List).map((e) => Player.fromJson(e)).toList());
 
   Future<Player> getPlayer(int id) =>
       _get('/players/$id', (d) => Player.fromJson(d['data'] ?? d));
@@ -88,67 +123,76 @@ class ApiService {
   Future<Player> createPlayer(Player player) =>
       _post('/players', player.toJson(), (d) => Player.fromJson(d['data'] ?? d));
 
-  Future<Player> updatePlayer(Player player) =>
-      _put('/players/${player.playerId}', player.toJson(), (d) => Player.fromJson(d['data'] ?? d));
+  Future<Player> updatePlayer(Player player) => _put(
+      '/players/${player.playerId}',
+      player.toJson(),
+          (d) => Player.fromJson(d['data'] ?? d));
 
   Future<void> deletePlayer(int id) => _delete('/players/$id');
 
   // ── MONSTERS ────────────────────────────────────────────────────────────────
-  Future<List<Monster>> getMonsters() =>
-      _get('/monsters', (d) => (d['data'] as List).map((e) => Monster.fromJson(e)).toList());
+  Future<List<Monster>> getMonsters() => _get('/monsters',
+          (d) => (d['data'] as List).map((e) => Monster.fromJson(e)).toList());
 
   Future<Monster> getMonster(int id) =>
       _get('/monsters/$id', (d) => Monster.fromJson(d['data'] ?? d));
 
-  Future<Monster> createMonster(Monster monster) =>
-      _post('/monsters', monster.toJson(), (d) => Monster.fromJson(d['data'] ?? d));
+  Future<Monster> createMonster(Monster monster) => _post('/monsters',
+      monster.toJson(), (d) => Monster.fromJson(d['data'] ?? d));
 
-  Future<Monster> updateMonster(Monster monster) =>
-      _put('/monsters/${monster.monsterId}', monster.toJson(), (d) => Monster.fromJson(d['data'] ?? d));
+  Future<Monster> updateMonster(Monster monster) => _put(
+      '/monsters/${monster.monsterId}',
+      monster.toJson(),
+          (d) => Monster.fromJson(d['data'] ?? d));
 
   Future<void> deleteMonster(int id) => _delete('/monsters/$id');
 
-  Future<Monster> uploadMonsterImage(int monsterId, String base64Image, String mimeType) =>
-      _post('/monsters/$monsterId/image', {'image': base64Image, 'mime_type': mimeType},
+  Future<Monster> uploadMonsterImage(
+      int monsterId, String base64Image, String mimeType) =>
+      _post('/monsters/$monsterId/image',
+          {'image': base64Image, 'mime_type': mimeType},
               (d) => Monster.fromJson(d['data'] ?? d));
 
   // ── LOCATIONS ───────────────────────────────────────────────────────────────
-  Future<List<MonsterLocation>> getLocations() =>
-      _get('/locations', (d) => (d['data'] as List).map((e) => MonsterLocation.fromJson(e)).toList());
+  Future<List<MonsterLocation>> getLocations() => _get('/locations',
+          (d) =>
+          (d['data'] as List).map((e) => MonsterLocation.fromJson(e)).toList());
 
   // ── CATCH MONSTERS ──────────────────────────────────────────────────────────
-  /// Detect monsters near the given coordinates. Returns list of nearby monsters.
-  Future<List<NearbyMonster>> detectNearbyMonsters(double lat, double lng) =>
+  Future<List<NearbyMonster>> detectNearbyMonsters(
+      double lat, double lng) =>
       _post('/monsters/detect', {'latitude': lat, 'longitude': lng},
-              (d) => (d['data'] as List).map((e) => NearbyMonster.fromJson(e)).toList());
-
-  /// Record a monster catch
-  Future<MonsterCatch> catchMonster(MonsterCatch catch_) =>
-      _post('/catches', catch_.toJson(), (d) => MonsterCatch.fromJson(d['data'] ?? d));
-
-  /// Get catch history for a player
-  Future<List<MonsterCatch>> getPlayerCatches(int playerId) =>
-      _get('/catches/player/$playerId',
-              (d) => (d['data'] as List).map((e) => MonsterCatch.fromJson(e)).toList());
-
-  // ── LEADERBOARD ─────────────────────────────────────────────────────────────
-  Future<List<LeaderboardEntry>> getLeaderboard() =>
-      _get('/leaderboard',
               (d) => (d['data'] as List)
-              .asMap()
-              .entries
-              .map((e) => LeaderboardEntry.fromJson(e.value, e.key + 1))
+              .map((e) => NearbyMonster.fromJson(e))
               .toList());
 
+  Future<MonsterCatch> catchMonster(MonsterCatch catch_) => _post('/catches',
+      catch_.toJson(), (d) => MonsterCatch.fromJson(d['data'] ?? d));
+
+  Future<List<MonsterCatch>> getPlayerCatches(int playerId) => _get(
+      '/catches/player/$playerId',
+          (d) => (d['data'] as List)
+          .map((e) => MonsterCatch.fromJson(e))
+          .toList());
+
+  // ── LEADERBOARD ─────────────────────────────────────────────────────────────
+  Future<List<LeaderboardEntry>> getLeaderboard() => _get(
+      '/leaderboard',
+          (d) => (d['data'] as List)
+          .asMap()
+          .entries
+          .map((e) => LeaderboardEntry.fromJson(e.value, e.key + 1))
+          .toList());
+
   // ── EC2 MANAGEMENT ──────────────────────────────────────────────────────────
-  Future<List<EC2Status>> getEC2Status() =>
-      _get('/ec2/status', (d) => (d['data'] as List).map((e) => EC2Status.fromJson(e)).toList());
+  Future<List<EC2Status>> getEC2Status() => _get('/ec2/status',
+          (d) => (d['data'] as List).map((e) => EC2Status.fromJson(e)).toList());
 
-  Future<EC2Status> startEC2(String instanceId) =>
-      _post('/ec2/start', {'instance_id': instanceId}, (d) => EC2Status.fromJson(d['data'] ?? d));
+  Future<EC2Status> startEC2(String instanceId) => _post('/ec2/start',
+      {'instance_id': instanceId}, (d) => EC2Status.fromJson(d['data'] ?? d));
 
-  Future<EC2Status> stopEC2(String instanceId) =>
-      _post('/ec2/stop', {'instance_id': instanceId}, (d) => EC2Status.fromJson(d['data'] ?? d));
+  Future<EC2Status> stopEC2(String instanceId) => _post('/ec2/stop',
+      {'instance_id': instanceId}, (d) => EC2Status.fromJson(d['data'] ?? d));
 }
 
 // ─── Supporting API Models ──────────────────────────────────────────────────────
@@ -176,9 +220,12 @@ class NearbyMonster {
     monsterName: json['monster_name'] ?? '',
     monsterType: json['monster_type'] ?? '',
     pictureUrl: json['picture_url'],
-    distanceMeters: double.tryParse(json['distance_meters'].toString()) ?? 0.0,
-    spawnLatitude: double.tryParse(json['spawn_latitude'].toString()) ?? 0.0,
-    spawnLongitude: double.tryParse(json['spawn_longitude'].toString()) ?? 0.0,
+    distanceMeters:
+    double.tryParse(json['distance_meters'].toString()) ?? 0.0,
+    spawnLatitude:
+    double.tryParse(json['spawn_latitude'].toString()) ?? 0.0,
+    spawnLongitude:
+    double.tryParse(json['spawn_longitude'].toString()) ?? 0.0,
   );
 }
 
@@ -207,6 +254,7 @@ class EC2Status {
 
   bool get isRunning => state == 'running';
   bool get isStopped => state == 'stopped';
+  bool get isPending => state == 'pending' || state == 'stopping';
 }
 
 class ApiException implements Exception {

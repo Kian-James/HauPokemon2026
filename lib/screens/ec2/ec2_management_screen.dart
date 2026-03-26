@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../services/api_service.dart';
 import '../../utils/app_theme.dart';
 
@@ -20,14 +22,16 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
   int _countdown = 15;
   DateTime? _lastUpdated;
 
+  // Lambda URL for direct calls
+  static const String _lambdaUrl =
+      'https://67qvsvcwj3xansdg3u4nu2ohra0rewti.lambda-url.eu-west-3.on.aws/';
+
   late AnimationController _pulseCtrl;
   late Animation<double> _pulse;
 
   @override
   void initState() {
     super.initState();
-
-    // Pulse animation for live indicator
     _pulseCtrl = AnimationController(
         vsync: this, duration: const Duration(seconds: 1))
       ..repeat(reverse: true);
@@ -36,7 +40,6 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
 
     _load();
 
-    // Poll every 15 seconds
     _pollTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       setState(() {
         _countdown--;
@@ -55,10 +58,70 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
     super.dispose();
   }
 
+  // ── Direct Lambda call ──────────────────────────────────────────────────────
+  Future<Map<String, dynamic>?> _callLambda(
+      String action, String instanceId, String region) async {
+    try {
+      final res = await http
+          .post(
+        Uri.parse(_lambdaUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'action': action,
+          'instance_id': instanceId,
+          'region': region,
+        }),
+      )
+          .timeout(const Duration(seconds: 30));
+
+      final decoded = jsonDecode(res.body);
+      if (decoded['body'] is String) {
+        return jsonDecode(decoded['body']);
+      }
+      return decoded;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ── Get status of both instances directly from Lambda ───────────────────────
+  Future<List<EC2Status>> _getStatusDirect() async {
+    final results = await Future.wait([
+      _callLambda('status', AppConstants.webServerInstanceId, AppConstants.webServerRegion),
+      _callLambda('status', AppConstants.dbServerInstanceId, AppConstants.dbServerRegion),
+    ]);
+
+    final List<EC2Status> instances = [];
+
+    if (results[0] != null && results[0]!.containsKey('instance_id')) {
+      instances.add(EC2Status(
+        instanceId: results[0]!['instance_id'] ?? AppConstants.webServerInstanceId,
+        name: 'Web Server (Paris)',
+        region: AppConstants.webServerRegion,
+        state: results[0]!['state'] ?? 'unknown',
+        publicIp: results[0]!['public_ip'],
+      ));
+    }
+
+    if (results[1] != null && results[1]!.containsKey('instance_id')) {
+      instances.add(EC2Status(
+        instanceId: results[1]!['instance_id'] ?? AppConstants.dbServerInstanceId,
+        name: 'Database Server (N. Virginia)',
+        region: AppConstants.dbServerRegion,
+        state: results[1]!['state'] ?? 'unknown',
+        publicIp: results[1]!['public_ip'],
+      ));
+    }
+
+    return instances;
+  }
+
   Future<void> _load({bool silent = false}) async {
     if (!silent) setState(() { _loading = true; _error = null; });
     try {
-      final instances = await _api.getEC2Status();
+      // Try via API first
+      final instances = await _api.getEC2Status()
+          .timeout(const Duration(seconds: 10));
       if (mounted) {
         setState(() {
           _instances = instances;
@@ -66,13 +129,24 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
           _lastUpdated = DateTime.now();
         });
       }
-    } on ApiException catch (e) {
-      if (mounted && !silent) {
-        setState(() { _error = e.message; _loading = false; });
-      }
     } catch (_) {
-      if (mounted && !silent) {
-        setState(() { _error = 'Cannot reach server. Check VPN.'; _loading = false; });
+      // API failed — use direct Lambda
+      try {
+        final instances = await _getStatusDirect();
+        if (mounted) {
+          setState(() {
+            _instances = instances;
+            _loading = false;
+            _lastUpdated = DateTime.now();
+          });
+        }
+      } catch (e) {
+        if (mounted && !silent) {
+          setState(() {
+            _error = 'Cannot reach server: $e';
+            _loading = false;
+          });
+        }
       }
     }
   }
@@ -81,6 +155,7 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
     final isRunning = instance.isRunning;
     final action = isRunning ? 'STOP' : 'START';
     final actionColor = isRunning ? AppTheme.danger : AppTheme.success;
+    final isDb = instance.instanceId == AppConstants.dbServerInstanceId;
 
     final confirm = await showDialog<bool>(
       context: context,
@@ -117,11 +192,40 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
                     fontSize: 12,
                     fontFamily: 'monospace')),
             const SizedBox(height: 8),
-            Text(
-              isRunning
-                  ? 'This will stop the instance. The app may become unavailable.'
-                  : 'This will start the instance. It may take a few minutes.',
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+            // Warning message
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: (isRunning && isDb
+                    ? AppTheme.danger
+                    : actionColor)
+                    .withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: (isRunning && isDb
+                      ? AppTheme.danger
+                      : actionColor)
+                      .withOpacity(0.3),
+                ),
+              ),
+              child: Text(
+                isRunning
+                    ? isDb
+                    ? '⚠ WARNING: Stopping the database will make the entire app unavailable for all users!'
+                    : '⚠ Stopping the web server will disconnect all users from the app.'
+                    : isDb
+                    ? 'Starting the database server. The app will be available again shortly.'
+                    : 'Starting the web server. It may take a few minutes to come online.',
+                style: TextStyle(
+                  color: isRunning && isDb
+                      ? AppTheme.danger
+                      : AppTheme.textSecondary,
+                  fontSize: 13,
+                  fontWeight: isRunning && isDb
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                ),
+              ),
             ),
           ],
         ),
@@ -142,29 +246,39 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
     if (confirm != true) return;
 
     try {
-      if (isRunning) {
-        await _api.stopEC2(instance.instanceId);
-      } else {
-        await _api.startEC2(instance.instanceId);
-      }
+      // Always use direct Lambda — works even when web server is off
+      final result = await _callLambda(
+        isRunning ? 'stop' : 'start',
+        instance.instanceId,
+        instance.region,
+      );
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Row(children: [
-            Icon(isRunning ? Icons.stop_circle : Icons.play_circle,
-                color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Text('${instance.name}: $action command sent'),
-          ]),
-          backgroundColor: actionColor,
-        ));
-        // Refresh immediately
+        if (result != null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Row(children: [
+              Icon(isRunning ? Icons.stop_circle : Icons.play_circle,
+                  color: Colors.white, size: 18),
+              const SizedBox(width: 8),
+              Text('${instance.name}: $action command sent'),
+            ]),
+            backgroundColor: actionColor,
+          ));
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Command failed. Check your connection.'),
+              backgroundColor: AppTheme.danger,
+            ),
+          );
+        }
         _countdown = 15;
         await _load();
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Command failed.'),
+          SnackBar(
+              content: Text('Command failed: $e'),
               backgroundColor: AppTheme.danger));
     }
   }
@@ -206,7 +320,6 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
         title: const Text('EC2 MANAGEMENT'),
         automaticallyImplyLeading: false,
         actions: [
-          // Live indicator
           AnimatedBuilder(
             animation: _pulse,
             builder: (_, __) => Container(
@@ -251,17 +364,20 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.accent))
+          ? const Center(
+          child: CircularProgressIndicator(color: AppTheme.accent))
           : _error != null
           ? Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.cloud_off, color: AppTheme.danger, size: 56),
+            const Icon(Icons.cloud_off,
+                color: AppTheme.danger, size: 56),
             const SizedBox(height: 16),
             Text(_error!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textSecondary)),
+                style: const TextStyle(
+                    color: AppTheme.textSecondary)),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               icon: const Icon(Icons.refresh),
@@ -282,25 +398,24 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Last updated ──────────────────────────────────────
               if (_lastUpdated != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Row(
                     children: [
                       const Icon(Icons.access_time,
-                          size: 14, color: AppTheme.textSecondary),
+                          size: 14,
+                          color: AppTheme.textSecondary),
                       const SizedBox(width: 4),
                       Text(
                         'Last updated: ${_lastUpdated!.hour.toString().padLeft(2, '0')}:${_lastUpdated!.minute.toString().padLeft(2, '0')}:${_lastUpdated!.second.toString().padLeft(2, '0')}',
                         style: const TextStyle(
-                            color: AppTheme.textSecondary, fontSize: 12),
+                            color: AppTheme.textSecondary,
+                            fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-
-              // ── Architecture summary ──────────────────────────────
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -332,15 +447,43 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
                           color: AppTheme.info.withOpacity(0.1),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                              color: AppTheme.info.withOpacity(0.3)),
+                              color:
+                              AppTheme.info.withOpacity(0.3)),
                         ),
                         child: const Row(children: [
                           Icon(Icons.link,
                               size: 14, color: AppTheme.info),
                           SizedBox(width: 6),
-                          Text('VPC Peering: us-east-1 ↔ eu-west-3',
+                          Text(
+                              'VPC Peering: us-east-1 ↔ eu-west-3',
                               style: TextStyle(
-                                  color: AppTheme.info, fontSize: 12)),
+                                  color: AppTheme.info,
+                                  fontSize: 12)),
+                        ]),
+                      ),
+                      const SizedBox(height: 8),
+                      // Lambda badge
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color:
+                          AppTheme.success.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: AppTheme.success
+                                  .withOpacity(0.3)),
+                        ),
+                        child: const Row(children: [
+                          Icon(Icons.bolt,
+                              size: 14,
+                              color: AppTheme.success),
+                          SizedBox(width: 6),
+                          Text(
+                              'EC2 Control via AWS Lambda',
+                              style: TextStyle(
+                                  color: AppTheme.success,
+                                  fontSize: 12)),
                         ]),
                       ),
                     ],
@@ -348,8 +491,6 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
                 ),
               ),
               const SizedBox(height: 20),
-
-              // ── Instances header ──────────────────────────────────
               Row(
                 children: [
                   const Text('EC2 Instances',
@@ -360,22 +501,22 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
                         color: AppTheme.textPrimary,
                       )),
                   const Spacer(),
-                  // Overall status summary
                   Text(
                     '${_instances.where((i) => i.isRunning).length}/${_instances.length} Running',
                     style: const TextStyle(
-                        color: AppTheme.textSecondary, fontSize: 13),
+                        color: AppTheme.textSecondary,
+                        fontSize: 13),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-
               if (_instances.isEmpty)
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.all(32),
                     child: Text('No instances found.',
-                        style: TextStyle(color: AppTheme.textSecondary)),
+                        style: TextStyle(
+                            color: AppTheme.textSecondary)),
                   ),
                 )
               else
@@ -384,7 +525,7 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
                   stateColor: _stateColor(inst.state),
                   stateIcon: _stateIcon(inst.state),
                   stateLabel: _stateLabel(inst.state),
-                  onToggle: (inst.isPending)
+                  onToggle: inst.isPending
                       ? null
                       : () => _toggle(inst),
                 )),
@@ -396,7 +537,6 @@ class _EC2ManagementScreenState extends State<EC2ManagementScreen>
   }
 }
 
-// ── EC2 Instance Card ───────────────────────────────────────────────────────────
 class _EC2Card extends StatelessWidget {
   final EC2Status instance;
   final Color stateColor;
@@ -428,10 +568,8 @@ class _EC2Card extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Header row ───────────────────────────────────────────────────
             Row(
               children: [
-                // Status icon
                 Container(
                   width: 52,
                   height: 52,
@@ -462,7 +600,6 @@ class _EC2Card extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Status badge
                 Container(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 5),
@@ -485,8 +622,6 @@ class _EC2Card extends StatelessWidget {
             const SizedBox(height: 16),
             const Divider(color: AppTheme.surface),
             const SizedBox(height: 12),
-
-            // ── Instance details ──────────────────────────────────────────────
             Row(
               children: [
                 const Icon(Icons.location_on_outlined,
@@ -509,8 +644,6 @@ class _EC2Card extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-
-            // ── ON/OFF Toggle Switch ──────────────────────────────────────────
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -540,7 +673,6 @@ class _EC2Card extends StatelessWidget {
                     ],
                   ),
                   const Spacer(),
-                  // Toggle switch
                   GestureDetector(
                     onTap: onToggle,
                     child: AnimatedContainer(
@@ -612,8 +744,6 @@ class _EC2Card extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-
-            // ── Action button ─────────────────────────────────────────────────
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -673,8 +803,8 @@ class _ArchRow extends StatelessWidget {
           Icon(icon, size: 16, color: AppTheme.accent),
           const SizedBox(width: 8),
           Text('$role: ',
-              style:
-              const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+              style: const TextStyle(
+                  color: AppTheme.textSecondary, fontSize: 13)),
           Text('$region ($location)',
               style: const TextStyle(
                   color: AppTheme.textPrimary,

@@ -5,7 +5,7 @@ class Player {
   final String username;
   final String? password;
   final DateTime? createdAt;
-  int? monstersCaught; // for leaderboard
+  int? monstersCaught;
 
   Player({
     this.playerId,
@@ -17,11 +17,15 @@ class Player {
   });
 
   factory Player.fromJson(Map<String, dynamic> json) => Player(
-    playerId: json['player_id'],
+    playerId: int.tryParse(json['player_id'].toString()),
     playerName: json['player_name'] ?? '',
     username: json['username'] ?? '',
-    createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at']) : null,
-    monstersCaught: json['monsters_caught'],
+    createdAt: json['created_at'] != null
+        ? DateTime.tryParse(json['created_at'])
+        : null,
+    monstersCaught: json['monsters_caught'] != null
+        ? int.tryParse(json['monsters_caught'].toString())
+        : null,
   );
 
   Map<String, dynamic> toJson() => {
@@ -68,12 +72,15 @@ class Monster {
   });
 
   factory Monster.fromJson(Map<String, dynamic> json) => Monster(
-    monsterId: json['monster_id'],
+    monsterId: int.tryParse(json['monster_id'].toString()),
     monsterName: json['monster_name'] ?? '',
     monsterType: json['monster_type'] ?? '',
-    spawnLatitude: double.tryParse(json['spawn_latitude'].toString()) ?? 0.0,
-    spawnLongitude: double.tryParse(json['spawn_longitude'].toString()) ?? 0.0,
-    spawnRadiusMeters: double.tryParse(json['spawn_radius_meters'].toString()) ?? 100.0,
+    spawnLatitude:
+    double.tryParse(json['spawn_latitude'].toString()) ?? 0.0,
+    spawnLongitude:
+    double.tryParse(json['spawn_longitude'].toString()) ?? 0.0,
+    spawnRadiusMeters:
+    double.tryParse(json['spawn_radius_meters'].toString()) ?? 100.0,
     pictureUrl: json['picture_url'],
   );
 
@@ -114,10 +121,11 @@ class MonsterLocation {
 
   MonsterLocation({this.locationId, required this.locationName});
 
-  factory MonsterLocation.fromJson(Map<String, dynamic> json) => MonsterLocation(
-    locationId: json['location_id'],
-    locationName: json['location_name'] ?? '',
-  );
+  factory MonsterLocation.fromJson(Map<String, dynamic> json) =>
+      MonsterLocation(
+        locationId: int.tryParse(json['location_id'].toString()),
+        locationName: json['location_name'] ?? '',
+      );
 
   Map<String, dynamic> toJson() => {
     if (locationId != null) 'location_id': locationId,
@@ -134,7 +142,6 @@ class MonsterCatch {
   final double latitude;
   final double longitude;
   final DateTime? catchDatetime;
-  // Populated via joins
   final String? monsterName;
   final String? monsterType;
   final String? monsterPictureUrl;
@@ -155,13 +162,15 @@ class MonsterCatch {
   });
 
   factory MonsterCatch.fromJson(Map<String, dynamic> json) => MonsterCatch(
-    catchId: json['catch_id'],
-    playerId: json['player_id'] ?? 0,
-    monsterId: json['monster_id'] ?? 0,
-    locationId: json['location_id'] ?? 0,
+    catchId: int.tryParse(json['catch_id'].toString()),
+    playerId: int.tryParse(json['player_id'].toString()) ?? 0,
+    monsterId: int.tryParse(json['monster_id'].toString()) ?? 0,
+    locationId: int.tryParse(json['location_id'].toString()) ?? 0,
     latitude: double.tryParse(json['latitude'].toString()) ?? 0.0,
     longitude: double.tryParse(json['longitude'].toString()) ?? 0.0,
-    catchDatetime: json['catch_datetime'] != null ? DateTime.tryParse(json['catch_datetime']) : null,
+    catchDatetime: json['catch_datetime'] != null
+        ? DateTime.tryParse(json['catch_datetime'])
+        : null,
     monsterName: json['monster_name'],
     monsterType: json['monster_type'],
     monsterPictureUrl: json['picture_url'],
@@ -182,7 +191,7 @@ class EC2Instance {
   final String instanceId;
   final String name;
   final String region;
-  final String state; // 'running' | 'stopped' | 'pending' | 'stopping'
+  final String state;
   final String? publicIp;
 
   EC2Instance({
@@ -214,13 +223,15 @@ class LeaderboardEntry {
     required this.monstersCaught,
   });
 
-  factory LeaderboardEntry.fromJson(Map<String, dynamic> json, int rank) => LeaderboardEntry(
-    rank: rank,
-    playerId: json['player_id'] ?? 0,
-    playerName: json['player_name'] ?? '',
-    username: json['username'] ?? '',
-    monstersCaught: json['monsters_caught'] ?? 0,
-  );
+  factory LeaderboardEntry.fromJson(Map<String, dynamic> json, int rank) =>
+      LeaderboardEntry(
+        rank: rank,
+        playerId: int.tryParse(json['player_id'].toString()) ?? 0,
+        playerName: json['player_name'] ?? '',
+        username: json['username'] ?? '',
+        monstersCaught:
+        int.tryParse(json['monsters_caught'].toString()) ?? 0,
+      );
 }
 
 // ─── Auth State ─────────────────────────────────────────────────────────────────
@@ -238,7 +249,7 @@ class AuthUser {
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
-    playerId: json['player_id'] ?? 0,
+    playerId: int.tryParse(json['player_id'].toString()) ?? 0,
     playerName: json['player_name'] ?? '',
     username: json['username'] ?? '',
     token: json['token'] ?? '',

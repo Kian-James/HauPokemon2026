@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
 import '../../utils/app_theme.dart';
 import '../home/home_screen.dart';
+import '../ec2/ec2_management_screen.dart';
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -140,6 +142,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                   builder: (_) => const RegisterScreen())),
                           child: const Text('New player? Register here',
                               style: TextStyle(color: AppTheme.accent)),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: AppTheme.success.withOpacity(0.5)),
+                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+                          ),
+                          icon: const Icon(Icons.cloud, color: AppTheme.success, size: 18),
+                          label: const Text(
+                            'EC2 Server Control',
+                            style: TextStyle(color: AppTheme.success, fontSize: 14),
+                          ),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const EC2ManagementScreen()),
+                          ),
                         ),
                       ],
                     ),
